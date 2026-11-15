@@ -1,4 +1,4 @@
-"""Questions for the multiple-choice word games (synonym, opposite,
+"""Questions for the type-the-answer word games (synonym, opposite,
 definition), as ChoiceItems the shared ChoiceSession plays.
 
 - synonyms / opposites: from data/synonyms.json and data/opposites.json,

@@ -6,7 +6,7 @@ _EMPTY_PROGRESS = {"sessions": []}
 
 
 class ChoiceProgressStore:
-    """Progress for one multiple-choice game (synonym, opposite,
+    """Progress for one of the type-the-answer word games (synonym, opposite,
     definition) -- each game keeps its own record under its own key."""
 
     def __init__(self, game_key: str, store: KeyValueStore | None = None) -> None:

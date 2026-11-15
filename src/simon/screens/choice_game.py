@@ -3,16 +3,21 @@ import flet as ft
 from simon.app_state import AppState
 from simon.choice_games import ChoiceGame
 from simon.choice_session import ChoiceSession
+from simon.letter_puzzle import GuessResult
+from simon.screens.hebrew_keyboard import hebrew_keyboard
 from simon.screens.level_suggestion import current_offer, decline, level_suggestion_card, show_view
-from simon.ui_helpers import GAME_THEMES, TEXT_PRIMARY, content_width, game_header, primary_button, rtl_text
+from simon.ui_helpers import GAME_THEMES, TEXT_PRIMARY, chip_button, content_width, game_header, primary_button, rtl_text
 from simon.word_levels import ADVANCED
 from simon.word_levels import LABELS as LEVEL_LABELS
 
 WRONG_COLOR = "#FFE3E3"
 RIGHT_COLOR = "#D3F9D8"
 RIGHT_BORDER = "#2F9E44"
-FEEDBACK_WRONG = "לא בדיוק, נסו שוב"
+SLOT_EMPTY_COLOR = "#FFFFFF"
+FEEDBACK_WRONG_TYPED = "כמעט! נסו מילה אחרת (אפשר למחוק עם ⌫)"
+FEEDBACK_WRONG_PICK = "לא בדיוק, נסו שוב"
 FEEDBACK_RIGHT = "מצוין! \U0001f389"
+FEEDBACK_HINT = "הוספנו לכם את האות הבאה"
 
 
 def new_choice_session(state: AppState, game: ChoiceGame, level: str) -> ChoiceSession:
@@ -34,6 +39,9 @@ def save_choice_progress(state: AppState, game: ChoiceGame, session: ChoiceSessi
 
 
 def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> ft.View:
+    """The answer is typed into one slot per letter on the full keyboard,
+    as in the change-a-word game's first stage. "הצג אפשרויות" swaps the
+    keyboard for the four options to tap, for when the word won't come."""
     theme = GAME_THEMES[game.theme_key]
     session = state.choice_sessions.get(game.key)
     if session is None:
@@ -54,9 +62,24 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
         width=width,
         alignment=ft.Alignment(0, 0),
     )
+    slot_row = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6)
     options_column = ft.Column(spacing=10, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
     feedback_label = rtl_text("", size=18, weight=ft.FontWeight.W_600, color=theme["accent"])
     feedback_label.data = "feedback"
+
+    def build_slots() -> None:
+        slot_row.controls = [
+            ft.Container(
+                content=rtl_text("", size=28, weight=ft.FontWeight.BOLD),
+                bgcolor=SLOT_EMPTY_COLOR,
+                border=ft.Border.all(2, theme["accent"]),
+                border_radius=10,
+                width=46,
+                height=50,
+                alignment=ft.Alignment(0, 0),
+            )
+            for _ in range(session.puzzle.length)
+        ]
 
     def option_button(option: str) -> ft.Container:
         is_answer = option == session.item.answer
@@ -86,7 +109,27 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
         level_note = f" · {LEVEL_LABELS[session.level]}" if session.level == ADVANCED else ""
         progress_label.value = f"שאלה {session.position} מתוך {session.total}{level_note}"
         prompt_label.value = session.item.prompt
-        options_column.controls = [option_button(option) for option in session.options]
+
+        puzzle = session.puzzle
+        for slot, letter in zip(slot_row.controls, session.slot_letters()):
+            slot.content.value = letter
+            if puzzle.solved or session.solved_by_pick:
+                slot.bgcolor = RIGHT_COLOR
+            elif puzzle.revealed:
+                slot.bgcolor = theme["light"]
+            else:
+                slot.bgcolor = SLOT_EMPTY_COLOR
+
+        # the options replace the keyboard once asked for, and stay up
+        # (showing the right one in green) after the question is answered
+        options = session.options_shown
+        options_column.visible = options
+        options_column.controls = [option_button(option) for option in session.options] if options else []
+        keyboard.visible = not options and not session.done
+        for button in (clear_button, hint_button, options_button):
+            button.visible = not options and not session.done
+        reveal_button.visible = not session.done
+
         next_button.visible = session.done
         next_button.content.value = "השאלה הבאה" if session.has_next else "לסיכום"
         render_suggestion()
@@ -126,16 +169,61 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
         render_all()
         page.update()
 
+    def refresh() -> None:
+        render_all()
+        page.update()
+
+    def answered() -> None:
+        feedback_label.value = FEEDBACK_RIGHT
+        save_choice_progress(state, game, session)
+
+    def on_letter(letter: str) -> None:
+        result = session.type_letter(letter)
+        if result == GuessResult.CORRECT:
+            answered()
+        elif result == GuessResult.WRONG:
+            feedback_label.value = FEEDBACK_WRONG_TYPED
+        else:
+            feedback_label.value = ""
+        refresh()
+
+    def on_backspace() -> None:
+        session.puzzle.backspace()
+        feedback_label.value = ""
+        refresh()
+
+    async def clear(_: ft.ControlEvent) -> None:
+        session.puzzle.clear()
+        feedback_label.value = ""
+        refresh()
+
+    async def hint_letter(_: ft.ControlEvent) -> None:
+        session.puzzle.hint_next_letter()
+        if session.puzzle.check_attempt() == GuessResult.CORRECT:
+            answered()
+        else:
+            feedback_label.value = FEEDBACK_HINT
+        refresh()
+
+    async def show_options(_: ft.ControlEvent) -> None:
+        session.show_options()
+        feedback_label.value = ""
+        refresh()
+
+    async def reveal(_: ft.ControlEvent) -> None:
+        session.puzzle.reveal()
+        feedback_label.value = f'המילה היא: "{session.item.answer}"'
+        save_choice_progress(state, game, session)
+        refresh()
+
     def pick(option: str) -> None:
         if session.done or option in session.picked:
             return
         if session.pick(option):
-            feedback_label.value = FEEDBACK_RIGHT
-            save_choice_progress(state, game, session)
+            answered()
         else:
-            feedback_label.value = FEEDBACK_WRONG
-        render_all()
-        page.update()
+            feedback_label.value = FEEDBACK_WRONG_PICK
+        refresh()
 
     async def finish(_: ft.ControlEvent) -> None:
         if session.answered:
@@ -147,9 +235,9 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
             await finish(e)
             return
         session.next_question()
+        build_slots()
         feedback_label.value = ""
-        render_all()
-        page.update()
+        refresh()
 
     async def exit_to_menu(_: ft.ControlEvent) -> None:
         # every answer is already saved, so leaving mid-game loses nothing
@@ -158,9 +246,18 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
 
     header = game_header(f"{game.title} {theme['icon']}", theme["accent"], "חזרה לתפריט", exit_to_menu, finish)
     header.controls[0].data = "exit"
+    keyboard = hebrew_keyboard(on_letter, on_backspace, theme["accent"], width)
+    clear_button = chip_button("נקה", clear, theme["accent"])
+    hint_button = chip_button("רמז: אות", hint_letter, theme["accent"])
+    hint_button.data = "hint"
+    options_button = chip_button("הצג אפשרויות", show_options, theme["accent"])
+    options_button.data = "show_options"
+    reveal_button = chip_button("גלה מילה", reveal, theme["accent"])
+    reveal_button.data = "reveal"
     next_button = primary_button("השאלה הבאה", next_question, theme["accent"])
     next_button.data = "next"
 
+    build_slots()
     render_all()
 
     return ft.View(
@@ -172,13 +269,16 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
                     progress_label,
                     rtl_text(game.prompt_line, size=18),
                     prompt_card,
-                    options_column,
+                    ft.Container(content=slot_row, padding=ft.Padding(0, 4, 0, 0)),
                     feedback_label,
                     suggestion_slot,
+                    options_column,
+                    keyboard,
+                    ft.Row([clear_button, hint_button, options_button, reveal_button], alignment=ft.MainAxisAlignment.CENTER, wrap=True),
                     next_button,
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=12,
+                spacing=10,
                 scroll=ft.ScrollMode.AUTO,
                 expand=True,
             )

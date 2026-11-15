@@ -58,7 +58,7 @@ def build_choice_summary_view(page: ft.Page, state: AppState, game: ChoiceGame) 
                         color=theme["accent"],
                     ),
                     ft.Container(height=16),
-                    rtl_text(f"ענית נכון בניסיון הראשון על {first_try} מתוך {answered}", size=22),
+                    rtl_text(f"מצאת בלי עזרה {first_try} מילים מתוך {answered}", size=22),
                     ft.Container(height=8),
                     rtl_text(f"השיא שלך: {best}", size=18) if best and not state.public else ft.Container(),
                     ft.Container(height=16),
