@@ -1,4 +1,4 @@
-"""The three multiple-choice word games. They share one engine
+"""The three type-the-answer word games (with four options to tap as a help). They share one engine
 (ChoiceSession), one progress store class and one pair of screens; this
 registry is what tells them apart."""
 

@@ -9,9 +9,14 @@ word finding, memory and reaction time:
 - **בניית מילים** – find words hidden inside a word
 - **מילים מבולגנות** – unscramble letters into a word, by topic
 - **שינוי מילים** – rearrange one word's letters into a new word, from two clues
-- **מילה נרדפת** – pick the word that means the same, out of four
-- **הפכים** – pick the opposite word (חם → קר), out of four
-- **מה המילה?** – pick the word that matches a definition, out of four
+- **מילה נרדפת** – type the word that means the same
+- **הפכים** – type the opposite word (חם → קר)
+- **מה המילה?** – type the word that matches a definition
+
+In the last three, the word is typed on an on-screen keyboard into one box
+per letter, as a speech therapist suggested -- recalling the word is the
+practice. When it won't come, there's a letter hint, a button that shows
+four options to tap instead, and one that reveals the word.
 
 The word games have a regular and an advanced level. The app runs in the
 browser (phone or computer) as a family app with saved progress per person,
@@ -32,10 +37,23 @@ Source code: https://github.com/TomerShimshi/hebrew-brain-training
 
 ## Run locally
 
+Needs Python 3.10 or newer.
+
 ```
-pip install -r requirements-dev.txt
-python main.py
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python main.py          # opens the app in a desktop window
 ```
+
+Or run it in the browser, the same way the hosted app runs:
+
+```
+.venv/bin/uvicorn web:app --port 8000
+```
+
+then open http://127.0.0.1:8000. That's the family app (progress saved to
+`.local_data/`); to try the public version, where nothing is saved, start
+it with `APP_MODE=public` in front.
 
 ## Test
 

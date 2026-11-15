@@ -149,7 +149,7 @@ def build_progress_view(page: ft.Page, state: AppState) -> ft.View:
                                 game.title,
                                 state.choice_progress[game.key].recent_sessions(n=SESSIONS_SHOWN),
                                 "first_try_correct",
-                                "תשובות נכונות בניסיון הראשון (גבוה יותר = טוב יותר)",
+                                "מילים שנמצאו בלי עזרה (גבוה יותר = טוב יותר)",
                                 higher_is_better=True,
                             ),
                         )
