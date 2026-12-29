@@ -189,7 +189,7 @@ reports costs hours late, so the bill can end up somewhat above the budget.
   While that month's cost is above the budget, the switch will fire again
   unless you raise the budget. No player data can be lost: the app saves none.
 
-**Usage counts (optional):** in the Cloud Run console, open `simon-public` >
+**Usage counts (optional):** in the Cloud Run console, open `heb-brain-games` >
 **Edit & deploy new revision** > **Variables**, and add the same
 `USAGE_REDIS_REST_URL` and `USAGE_REDIS_REST_TOKEN` that `simon-public` has
 on Render (see above). Never add the family's `UPSTASH_REDIS_REST_*` keys.

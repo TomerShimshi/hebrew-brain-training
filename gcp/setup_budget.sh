@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REGION=us-central1
-SERVICE=simon-public
+SERVICE=heb-brain-games
 TOPIC=budget-alerts
 FN=budget-killswitch
 DRY_RUN="${KILLSWITCH_DRY_RUN:-false}"
@@ -73,7 +73,7 @@ gcloud pubsub topics describe "$TOPIC" >/dev/null 2>&1 || gcloud pubsub topics c
 TOPIC_PATH="projects/$PROJECT_ID/topics/$TOPIC"
 CURRENCY="$(gcloud billing accounts describe "$BILLING_ACCOUNT" --format='value(currencyCode)')"
 # The name includes the project: budgets of all projects share one list.
-BUDGET_NAME="simon-public-budget-$PROJECT_ID"
+BUDGET_NAME="$SERVICE-$PROJECT_ID"
 BUDGET_ID="$(gcloud billing budgets list --billing-account="$BILLING_ACCOUNT" \
     --format='value(name,displayName)' | awk -F'\t' -v n="$BUDGET_NAME" '$2 == n {print $1; exit}')"
 if [[ -z "$BUDGET_ID" ]]; then

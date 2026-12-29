@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REGION=us-central1
-SERVICE=simon-public
+SERVICE=heb-brain-games  # also the start of its web address
 PROJECT_ID="$(gcloud config get-value project 2>/dev/null)"
 [[ -n "$PROJECT_ID" ]] || { echo "Run first: gcloud config set project YOUR_PROJECT_ID"; exit 1; }
 
