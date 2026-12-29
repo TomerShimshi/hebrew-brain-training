@@ -1,8 +1,19 @@
+import math
+
 import flet as ft
 
 from simon.app_state import AppState
 from simon.choice_games import CHOICE_GAMES, ChoiceGame
-from simon.ui_helpers import ACCENT, GAME_THEMES, TEXT_SECONDARY, chip_button, rtl_text, soft_shadow
+from simon.ui_helpers import (
+    ACCENT,
+    COMPACT_HEIGHT,
+    GAME_THEMES,
+    TEXT_SECONDARY,
+    chip_button,
+    keep_fitted,
+    rtl_text,
+    soft_shadow,
+)
 from simon.word_levels import LABELS as LEVEL_LABELS
 from simon.word_levels import LEVELS
 
@@ -14,6 +25,10 @@ DOT_EMPTY = "#E3E7F0"
 NOT_PLAYED = "עדיין לא שיחקת"
 TILE_WIDTH = 159
 TILE_SPACING = 12  # two tiles and the gap between them fill the 330px column
+TILE_MAX_HEIGHT = 150
+WIDE_SCREEN = 700  # from here (a tablet, a computer) the word games go 3 to a row
+AROUND_TILES = 370  # height of everything but the tiles, in the public app
+AROUND_TILES_COMPACT = 316
 
 
 def _last_time(last: dict | None, text) -> str:
@@ -81,9 +96,9 @@ def _game_tile(game_key: str, theme_key: str, title: str, caption: str | None, o
         bgcolor="#FFFFFF",
         border=ft.Border.all(2, theme["light"]),
         border_radius=20,
-        padding=ft.Padding(8, 14, 8, 14),
+        padding=ft.Padding(6, 4, 6, 4),
         width=TILE_WIDTH,
-        height=150,
+        height=TILE_MAX_HEIGHT,
         shadow=soft_shadow(),
         on_click=on_click,
         ink=True,
@@ -91,17 +106,29 @@ def _game_tile(game_key: str, theme_key: str, title: str, caption: str | None, o
     )
 
 
-def _tile_grid(tiles: list[ft.Container]) -> list[ft.Row]:
+def _tile_grid(tiles: list[ft.Container], columns: int) -> list[ft.Row]:
     return [
-        ft.Row(tiles[i : i + 2], spacing=TILE_SPACING, alignment=ft.MainAxisAlignment.CENTER, data="tile-row")
-        for i in range(0, len(tiles), 2)
+        ft.Row(tiles[i : i + columns], spacing=TILE_SPACING, alignment=ft.MainAxisAlignment.CENTER, data="tile-row")
+        for i in range(0, len(tiles), columns)
     ]
 
 
-def _section(key: str, title: str, controls: list[ft.Control]) -> ft.Container:
+def _fit_tile(tile: ft.Container, height: float) -> None:
+    """Resizes a tile and, when it's low, its icon and text with it."""
+    low = height < 125
+    tile.height = height
+    bubble, title = tile.content.controls[:2]
+    bubble.width = bubble.height = (34 if height < 78 else 40) if low else 60
+    bubble.content.size = (18 if height < 78 else 21) if low else 32
+    title.size = 17 if low else 19
+    tile.content.spacing = 2 if low else 6
+
+
+def _section(key: str, title: str, *above_tiles: ft.Control) -> ft.Container:
+    """A titled group of games; the tiles are added by build_home_view's fit()."""
     return ft.Container(
         content=ft.Column(
-            [rtl_text(title, size=21, weight=ft.FontWeight.BOLD), *controls],
+            [rtl_text(title, size=21, weight=ft.FontWeight.BOLD), *above_tiles],
             spacing=TILE_SPACING,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         ),
@@ -235,64 +262,62 @@ def build_home_view(page: ft.Page, state: AppState) -> ft.View:
         top_card = _engagement_banner(state)
         footer = [ft.Container(height=20), chip_button("\U0001f4ca ההתקדמות שלי", go_progress, ACCENT)]
 
+    memory_tiles = [
+        _game_tile("simon", "simon", "סיימון", caption(_simon_caption), start_simon),
+        _game_tile("memory", "memory", "זיכרון קלפים", caption(_memory_caption), start_memory),
+    ]
+    word_tiles = [
+        _game_tile("subword", "subword", "בניית מילים", caption(_subword_caption), start_subword),
+        _game_tile("scramble", "scramble", "מילים מבולגנות", caption(_scramble_caption), start_scramble),
+        _game_tile("change_word", "change_word", "שינוי מילים", caption(_change_word_caption), start_change_word),
+        *[
+            _game_tile(game.key, game.theme_key, game.title, caption(_choice_caption(game)), start_choice(game))
+            for game in CHOICE_GAMES.values()
+        ],
+    ]
+    memory_section = _section("memory", "\U0001f9e0 משחקי זיכרון")
+    words_section = _section("words", "\U0001f524 משחקי מילים", _level_switch(page, state))
+    title = rtl_text("משחקי אימון", size=34, weight=ft.FontWeight.BOLD)
+    gaps = [ft.Container() for _ in range(4)]
+
+    def fit(width: float, height: float) -> None:
+        """Sizes the tiles so the public app's whole menu is in view. (The
+        family app's has more on it, so on a phone it still scrolls.)"""
+        columns = 3 if width >= WIDE_SCREEN else 2
+        compact = height < COMPACT_HEIGHT
+        spacing = 8 if compact else TILE_SPACING
+        rows = 1 + math.ceil(len(word_tiles) / columns)
+        around = AROUND_TILES_COMPACT if compact else AROUND_TILES
+        lowest = 72 if state.public else 96  # room for the "last time" line
+        tile_height = max(lowest, min(TILE_MAX_HEIGHT, (height - around) / rows - spacing))
+        for tile in [*memory_tiles, *word_tiles]:
+            _fit_tile(tile, tile_height)
+        for section, tiles in ((memory_section, memory_tiles), (words_section, word_tiles)):
+            section.content.spacing = spacing
+            others = [c for c in section.content.controls if c.data != "tile-row"]
+            section.content.controls = [*others, *_tile_grid(tiles, columns)]
+        title.size = 28 if compact else 34
+        for gap in gaps:
+            gap.height = 6 if compact else 14
+
+    keep_fitted(page, fit)
+
     return ft.View(
         route="/",
         controls=[
             ft.Column(
                 [
                     ft.Text("Made by Tomer Shimshi", size=12, color=TEXT_SECONDARY),
-                    rtl_text("משחקי אימון", size=34, weight=ft.FontWeight.BOLD),
+                    title,
                     rtl_text("בחר משחק לתרגול", size=16, color=TEXT_SECONDARY),
-                    ft.Container(height=12),
+                    gaps[0],
                     top_card,
-                    ft.Container(height=20),
-                    _section(
-                        "memory",
-                        "\U0001f9e0 משחקי זיכרון",
-                        _tile_grid(
-                            [
-                                _game_tile("simon", "simon", "סיימון", caption(_simon_caption), start_simon),
-                                _game_tile("memory", "memory", "זיכרון קלפים", caption(_memory_caption), start_memory),
-                            ]
-                        ),
-                    ),
-                    ft.Container(height=24),
-                    _section(
-                        "words",
-                        "\U0001f524 משחקי מילים",
-                        [
-                            _level_switch(page, state),
-                            *_tile_grid(
-                                [
-                                    _game_tile(
-                                        "subword", "subword", "בניית מילים", caption(_subword_caption), start_subword
-                                    ),
-                                    _game_tile(
-                                        "scramble", "scramble", "מילים מבולגנות", caption(_scramble_caption), start_scramble
-                                    ),
-                                    _game_tile(
-                                        "change_word",
-                                        "change_word",
-                                        "שינוי מילים",
-                                        caption(_change_word_caption),
-                                        start_change_word,
-                                    ),
-                                    *[
-                                        _game_tile(
-                                            game.key,
-                                            game.theme_key,
-                                            game.title,
-                                            caption(_choice_caption(game)),
-                                            start_choice(game),
-                                        )
-                                        for game in CHOICE_GAMES.values()
-                                    ],
-                                ]
-                            ),
-                        ],
-                    ),
+                    gaps[1],
+                    memory_section,
+                    gaps[2],
+                    words_section,
                     *footer,
-                    ft.Container(height=16),
+                    gaps[3],
                     # The code is AGPL-3.0, which asks that users of the app
                     # (including over the web) can get its source -- hence
                     # the link. Some word-game clues are adapted from
@@ -316,6 +341,7 @@ def build_home_view(page: ft.Page, state: AppState) -> ft.View:
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 alignment=ft.MainAxisAlignment.CENTER,
+                spacing=0,
                 expand=True,
                 scroll=ft.ScrollMode.AUTO,
             )

@@ -3,10 +3,21 @@ import flet as ft
 from simon.app_state import AppState
 from simon.change_word_session import ChangeWordSession
 from simon.letter_puzzle import GuessResult
-from simon.screens.hebrew_keyboard import hebrew_keyboard
+from simon.screens.hebrew_keyboard import fit_keyboard, hebrew_keyboard
 from simon.screens.letter_board import LetterBoard
 from simon.screens.level_suggestion import current_offer, decline, level_suggestion_card, show_view
-from simon.ui_helpers import GAME_THEMES, TEXT_SECONDARY, chip_button, content_width, game_header, primary_button, rtl_text
+from simon.ui_helpers import (
+    COMPACT_HEIGHT,
+    GAME_THEMES,
+    TEXT_SECONDARY,
+    chip_button,
+    content_width,
+    game_header,
+    keep_fitted,
+    primary_button,
+    rtl_text,
+    screen_size,
+)
 from simon.word_levels import ADVANCED
 from simon.word_levels import LABELS as LEVEL_LABELS
 
@@ -18,6 +29,10 @@ FEEDBACK_WRONG = {
     1: "כמעט! נסו מילה אחרת (אפשר למחוק עם ⌫)",
     2: "כמעט! נסו לסדר אחרת (אפשר ללחוץ על \"ביטול\")",
 }
+
+# height of everything else on the screen, with two-line clues
+AROUND_KEYBOARD = 425
+EXTRA_CLUE_HEIGHT = 32
 
 
 def build_change_word_game_view(page: ft.Page, state: AppState) -> ft.View:
@@ -89,6 +104,11 @@ def build_change_word_game_view(page: ft.Page, state: AppState) -> ft.View:
             stage_label.value = f'שלב 2: סדרו מחדש את האותיות של "{first["word"]}"'
         extra_clue_label.value = f"\U0001f4a1 {session.current['hint']}"
         extra_clue_label.visible = session.extra_clue_shown
+        fit_keyboard(
+            keyboard,
+            content_width(page),
+            screen_size(page)[1] - AROUND_KEYBOARD - (EXTRA_CLUE_HEIGHT if session.extra_clue_shown else 0),
+        )
 
         # stage 1: typed into slots on the full keyboard; stage 2: the first
         # word's letters as tiles (the scrambled-words board)
@@ -271,7 +291,18 @@ def build_change_word_game_view(page: ft.Page, state: AppState) -> ft.View:
         build_slots()
     else:
         board.set_puzzle(session.puzzle)
-    render_all()
+
+    def fit(_width: float, height: float) -> None:
+        width = content_width(page)
+        compact = height < COMPACT_HEIGHT
+        riddle_box.width = width
+        for line in riddle_lines:
+            line.width = width - 16
+            line.content.size = 17 if compact else 19
+        next_button.height = 56 if compact else 76
+        render_all()  # sizes the keyboard
+
+    keep_fitted(page, fit)
 
     return ft.View(
         route="/change",
@@ -291,7 +322,7 @@ def build_change_word_game_view(page: ft.Page, state: AppState) -> ft.View:
                     next_button,
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=8,
+                spacing=6,
                 scroll=ft.ScrollMode.AUTO,
                 expand=True,
             )

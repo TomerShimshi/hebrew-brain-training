@@ -4,9 +4,19 @@ from simon.app_state import AppState
 from simon.choice_games import ChoiceGame
 from simon.choice_session import ChoiceSession
 from simon.letter_puzzle import GuessResult
-from simon.screens.hebrew_keyboard import hebrew_keyboard
+from simon.screens.hebrew_keyboard import fit_keyboard, hebrew_keyboard
 from simon.screens.level_suggestion import current_offer, decline, level_suggestion_card, show_view
-from simon.ui_helpers import GAME_THEMES, TEXT_PRIMARY, chip_button, content_width, game_header, primary_button, rtl_text
+from simon.ui_helpers import (
+    COMPACT_HEIGHT,
+    GAME_THEMES,
+    TEXT_PRIMARY,
+    chip_button,
+    content_width,
+    game_header,
+    keep_fitted,
+    primary_button,
+    rtl_text,
+)
 from simon.word_levels import ADVANCED
 from simon.word_levels import LABELS as LEVEL_LABELS
 
@@ -18,6 +28,9 @@ FEEDBACK_WRONG_TYPED = "כמעט! נסו מילה אחרת (אפשר למחוק 
 FEEDBACK_WRONG_PICK = "לא בדיוק, נסו שוב"
 FEEDBACK_RIGHT = "מצוין! \U0001f389"
 FEEDBACK_HINT = "הוספנו לכם את האות הבאה"
+
+# height of everything else on the screen, with a two-line definition
+AROUND_KEYBOARD = 365
 
 
 def new_choice_session(state: AppState, game: ChoiceGame, level: str) -> ChoiceSession:
@@ -48,7 +61,7 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
         # a fresh game from the home screen, or a browser refresh
         session = new_choice_session(state, game, state.word_level)
         state.choice_sessions[game.key] = session
-    width = content_width(page)
+    size = {"width": content_width(page), "compact": False}  # see fit()
     # a definition is a sentence; a word gets a big, bold card
     is_definition = game.key == "definition"
 
@@ -59,7 +72,7 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
         bgcolor=theme["light"],
         border_radius=16,
         padding=ft.Padding(16, 18, 16, 18),
-        width=width,
+        width=size["width"],
         alignment=ft.Alignment(0, 0),
     )
     slot_row = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6)
@@ -97,8 +110,8 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
             bgcolor=color,
             border=ft.Border.all(2, border),
             border_radius=16,
-            padding=ft.Padding(14, 16, 14, 16),
-            width=width,
+            padding=ft.Padding(14, 8, 14, 8) if size["compact"] else ft.Padding(14, 16, 14, 16),
+            width=size["width"],
             alignment=ft.Alignment(0, 0),
             disabled=session.done or option in session.picked,
             on_click=on_click,
@@ -246,7 +259,7 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
 
     header = game_header(f"{game.title} {theme['icon']}", theme["accent"], "חזרה לתפריט", exit_to_menu, finish)
     header.controls[0].data = "exit"
-    keyboard = hebrew_keyboard(on_letter, on_backspace, theme["accent"], width)
+    keyboard = hebrew_keyboard(on_letter, on_backspace, theme["accent"], size["width"])
     clear_button = chip_button("נקה", clear, theme["accent"])
     hint_button = chip_button("רמז: אות", hint_letter, theme["accent"])
     hint_button.data = "hint"
@@ -258,7 +271,22 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
     next_button.data = "next"
 
     build_slots()
-    render_all()
+
+    small_buttons = [clear_button, hint_button, options_button, reveal_button]
+
+    def fit(width: float, height: float) -> None:
+        for button in small_buttons:  # all four in one row on a narrow phone too
+            side = 8 if width < 380 else 12
+            button.style.padding = ft.Padding(side, 10, side, 10)
+        size["width"] = content_width(page)
+        size["compact"] = compact = height < COMPACT_HEIGHT
+        prompt_card.width = size["width"]
+        prompt_card.padding = ft.Padding(16, 10, 16, 10) if compact else ft.Padding(16, 18, 16, 18)
+        next_button.height = 56 if compact else 76
+        fit_keyboard(keyboard, size["width"], height - AROUND_KEYBOARD)
+        render_all()  # the option buttons are built to size
+
+    keep_fitted(page, fit)
 
     return ft.View(
         route=game.route,
@@ -274,7 +302,7 @@ def build_choice_game_view(page: ft.Page, state: AppState, game: ChoiceGame) -> 
                     suggestion_slot,
                     options_column,
                     keyboard,
-                    ft.Row([clear_button, hint_button, options_button, reveal_button], alignment=ft.MainAxisAlignment.CENTER, wrap=True),
+                    ft.Row(small_buttons, alignment=ft.MainAxisAlignment.CENTER, wrap=True, spacing=6),
                     next_button,
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,

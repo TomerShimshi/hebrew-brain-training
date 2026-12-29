@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import flet as ft
 
 BACKGROUND = "#F4F6FB"
@@ -107,8 +109,32 @@ def content_width(page: ft.Page, max_width: float = 400) -> float:
     width minus the page margins, capped so it doesn't stretch across a
     wide desktop browser. Fixed widths wider than a small phone (~360px)
     used to push parts of the screen out of view."""
-    screen = page.width or page.window.width or max_width
-    return max(260, min(max_width, screen - 24))
+    return max(260, min(max_width, screen_size(page)[0] - 24))
+
+
+COMPACT_HEIGHT = 720  # below this (any phone's browser), screens tighten up
+
+
+def screen_size(page: ft.Page) -> tuple[float, float]:
+    """The browser window's (or the desktop window's) width and height."""
+    width = page.width or page.window.width or 400
+    height = getattr(page, "height", None) or getattr(page.window, "height", None) or 780
+    return width, height
+
+
+def keep_fitted(page: ft.Page, fit: Callable[[float, float], None]) -> None:
+    """Calls fit(width, height) now and whenever the window changes, so a
+    screen can size itself to be seen whole, without scrolling. "Now" isn't
+    enough even if nobody resizes anything: a phone's browser may report a
+    wrong size while the page loads and correct it a moment later. (main.py
+    drops the handler when another screen opens.)"""
+
+    def on_resize(_) -> None:
+        fit(*screen_size(page))
+        page.update()
+
+    page.on_resize = on_resize
+    fit(*screen_size(page))
 
 
 def game_header(title: str, color: str, back_label: str, on_back, on_finish=None) -> ft.Row:

@@ -2,7 +2,17 @@ import flet as ft
 
 from simon.app_state import AppState
 from simon.subword_session import CheckResult, SubWordSession
-from simon.ui_helpers import GAME_THEMES, chip_button, game_header, primary_button, rtl_text, soft_shadow
+from simon.ui_helpers import (
+    COMPACT_HEIGHT,
+    GAME_THEMES,
+    chip_button,
+    game_header,
+    keep_fitted,
+    primary_button,
+    rtl_text,
+    screen_size,
+    soft_shadow,
+)
 
 THEME = GAME_THEMES["subword"]
 TILE_COLOR = THEME["accent"]
@@ -77,6 +87,7 @@ def build_subword_game_view(page: ft.Page, state: AppState) -> ft.View:
     def rebuild_tiles() -> None:
         tiles.clear()
         tile_row.controls = [build_tile(i) for i in range(len(session.tiles))]
+        fit(*screen_size(page))
 
     async def check(_: ft.ControlEvent) -> None:
         result = session.check_attempt()
@@ -134,6 +145,19 @@ def build_subword_game_view(page: ft.Page, state: AppState) -> ft.View:
         await page.push_route("/")
 
     render_all()
+    tile_area = ft.Container(content=tile_row, padding=16)
+    check_button = primary_button("בדוק", check, THEME["accent"])
+
+    def fit(width: float, height: float) -> None:
+        compact = height < COMPACT_HEIGHT
+        for tile in tiles.values():
+            tile.width = tile.height = 54 if compact else 64
+        tile_area.padding = 4 if compact else 16
+        # narrow enough to share a phone's row with the two small buttons
+        check_button.width = 170 if width < 480 else 280
+        check_button.height = 56 if compact else 76
+
+    keep_fitted(page, fit)
 
     return ft.View(
         route="/subword",
@@ -143,11 +167,11 @@ def build_subword_game_view(page: ft.Page, state: AppState) -> ft.View:
                     game_header(f"בניית מילים {THEME['icon']}", THEME["accent"], "חזרה לתפריט", exit_to_home, finish_session),
                     rtl_text("בנו מילים מהאותיות", size=18),
                     base_word_label,
-                    ft.Container(content=tile_row, padding=16),
+                    tile_area,
                     attempt_label,
                     ft.Row(
                         [
-                            primary_button("בדוק", check, THEME["accent"]),
+                            check_button,
                             chip_button("נקה", clear, THEME["accent"]),
                             chip_button("ביטול", undo, THEME["accent"]),
                         ],

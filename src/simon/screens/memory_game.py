@@ -5,7 +5,7 @@ import flet as ft
 
 from simon.app_state import AppState
 from simon.memory_session import DEFAULT_PAIR_COUNT, MemoryGameSession
-from simon.ui_helpers import GAME_THEMES, chip_button, game_header, rtl_text, soft_shadow
+from simon.ui_helpers import GAME_THEMES, game_header, keep_fitted, rtl_text, soft_shadow
 
 THEME = GAME_THEMES["memory"]
 
@@ -17,8 +17,15 @@ FACE_UP_COLOR = "#FFFFFF"
 MATCHED_COLOR = "#BFEBD9"
 
 
-def _grid_columns(total_cards: int) -> int:
-    return min(4, max(2, math.ceil(math.sqrt(total_cards))))
+BOARD_MAX_WIDTH = 900
+BOARD_SPACING = 10
+AROUND_BOARD = 150  # height of the header, the two labels and the margins
+
+
+def _grid_columns(total_cards: int, wide: bool) -> int:
+    """4 columns on a phone; one more on a wide screen, so fewer rows have to
+    share its height."""
+    return min(5 if wide else 4, max(2, math.ceil(math.sqrt(total_cards))))
 
 
 def build_memory_game_view(page: ft.Page, state: AppState) -> ft.View:
@@ -98,6 +105,7 @@ def build_memory_game_view(page: ft.Page, state: AppState) -> ft.View:
             content=rtl_text("", size=32),
             bgcolor=FACE_DOWN_COLOR,
             border_radius=14,
+            expand=True,
             alignment=ft.Alignment(0, 0),
             on_click=on_click,
             animate=ft.Animation(150, ft.AnimationCurve.EASE_OUT),
@@ -106,13 +114,37 @@ def build_memory_game_view(page: ft.Page, state: AppState) -> ft.View:
         cards[index] = card
         return card
 
-    grid = ft.GridView(
-        controls=[build_card(i) for i in range(len(session.cards))],
-        runs_count=_grid_columns(len(session.cards)),
-        spacing=12,
-        run_spacing=12,
-        expand=True,
-    )
+    # rows that share the height and cards that share each row, so the whole
+    # board is always in view, whatever the window's shape
+    total = len(session.cards)
+    all_cards = [build_card(i) for i in range(total)]
+    board = ft.Column(spacing=BOARD_SPACING, expand=True)
+    board_area = ft.Container(content=board, expand=True, padding=8)
+
+    def fit(width: float, height: float) -> None:
+        columns = _grid_columns(total, wide=width > height)
+        rows = math.ceil(total / columns)
+        if len(board.controls) != rows:
+            board.controls = []
+            for start in range(0, total, columns):
+                row = all_cards[start : start + columns]
+                # an incomplete last row keeps its cards the same size
+                blanks = [ft.Container(expand=True) for _ in range(columns - len(row))]
+                board.controls.append(
+                    ft.Row(
+                        [*row, *blanks],
+                        spacing=BOARD_SPACING,
+                        expand=True,
+                        vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                    )
+                )
+        board_area.width = min(BOARD_MAX_WIDTH, width - 20)
+        card_height = (height - AROUND_BOARD) / rows
+        for card in all_cards:
+            card.content.size = max(26, min(52, card_height * 0.45))
+
+    keep_fitted(page, fit)
+    render_all()
 
     async def exit_to_home(_: ft.ControlEvent) -> None:
         state.memory_session = None
@@ -126,7 +158,7 @@ def build_memory_game_view(page: ft.Page, state: AppState) -> ft.View:
                     game_header(f"זיכרון קלפים {THEME['icon']}", THEME["accent"], "חזרה לתפריט", exit_to_home),
                     status_label,
                     moves_label,
-                    ft.Container(content=grid, expand=True, padding=16),
+                    board_area,
                 ],
                 expand=True,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
