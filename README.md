@@ -139,6 +139,63 @@ It gets a token for a restricted Redis user that can only add to
 
 Without these variables nothing is counted and the page says so.
 
+## Public app on Google Cloud Run
+
+Render's free servers sleep when idle and take a minute or more to wake.
+The public app can also run on Google Cloud Run, which starts in seconds.
+It's separate from Render, which keeps working as is.
+
+1. Create a **new** [Google Cloud](https://console.cloud.google.com) project
+   just for this app, with billing enabled (a card is required even for the
+   free tier). Not one that runs something else: the kill switch below stops
+   the whole project.
+2. Open [Cloud Shell](https://shell.cloud.google.com) and run:
+   ```
+   gcloud config set project YOUR_PROJECT_ID
+   git clone https://github.com/TomerShimshi/hebrew-brain-training
+   cd hebrew-brain-training
+   ./gcp/deploy.sh
+   ```
+   It takes several minutes and prints the app's `https://...run.app` link.
+
+**Deploy a new version** (after pushing to `main`), in Cloud Shell:
+`cd hebrew-brain-training && git pull && ./gcp/deploy.sh`
+
+**Cost:** each month about 50 hours with someone in the app are free
+(people playing at the same time count once), and 1 GB of downloads, about
+300 first visits. These allowances belong to the *billing account*: every
+project on the same one shares them. A page nobody touches for 7 minutes is
+paused, so a forgotten tab doesn't use up the hours; one tap continues the
+same game (`gcp/cloud_run_app.py`).
+
+**Spending protection:** the first deploy runs `gcp/setup_budget.sh`, which
+sets a monthly budget (1 USD / 4 ILS) for this project only. It emails the
+billing account's admins at 10%, 50% and 100%. At 100% a kill switch
+disables the project's billing, which **takes the app offline**. Google
+reports costs hours late, so the bill can end up somewhat above the budget.
+
+- Change the budget: `BUDGET_AMOUNT=20 ./gcp/setup_budget.sh` (in your
+  billing currency).
+- Test it without stopping anything: run
+  `KILLSWITCH_DRY_RUN=true ./gcp/setup_budget.sh`, then
+  ```
+  gcloud pubsub topics publish budget-alerts --message='{"costAmount": 99, "budgetAmount": 1}'
+  gcloud functions logs read budget-killswitch --gen2 --region=us-central1 --limit=10
+  ```
+  The log should say `DRY_RUN: would disable billing` and
+  `unlink permission: OK`. **Then run `./gcp/setup_budget.sh` again to arm it.**
+- After it fires: find out what cost money, link billing again in the
+  console and, if the app doesn't come back, run `./gcp/deploy.sh` again.
+  While that month's cost is above the budget, the switch will fire again
+  unless you raise the budget. No player data can be lost: the app saves none.
+
+**Usage counts (optional):** in the Cloud Run console, open `simon-public` >
+**Edit & deploy new revision** > **Variables**, and add the same
+`USAGE_REDIS_REST_URL` and `USAGE_REDIS_REST_TOKEN` that `simon-public` has
+on Render (see above). Never add the family's `UPSTASH_REDIS_REST_*` keys.
+
+**Remove everything:** `gcloud projects delete YOUR_PROJECT_ID`.
+
 ## Build the Android App Bundle (.aab)
 
 Requires Docker. First time only, generate a signing keystore (keep it

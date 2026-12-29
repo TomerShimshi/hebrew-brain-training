@@ -1,0 +1,7 @@
+# Files never uploaded by `gcloud run deploy --source .`
+.git
+.gcloudignore
+#!include:.gitignore
+.env
+docs/
+tests/
